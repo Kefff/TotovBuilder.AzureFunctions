@@ -149,6 +149,8 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
         [InlineData(1, 2, true, false)]
         [InlineData(-1, 1, false, false)]
         [InlineData(null, null, true, false)]
+        [InlineData(null, 1, true, false)]
+        [InlineData(-1, null, true, true)]
         public async Task Fetch_WithFallbackGameMode_ShouldUseSeasonPricesOnlyWhenSeasonIsInProgress(int? startOffsetInDays, int? endOffsetInDays, bool hasSeasonFiles, bool expectedSeasonPrices)
         {
             // Arrange
@@ -158,12 +160,23 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
                 .Returns(TestData.AzureFunctionsConfiguration)
                 .Verifiable();
 
-            string? seasonJson = startOffsetInDays == null
+            List<string> seasonProperties = [];
+
+            if (startOffsetInDays != null)
+            {
+                seasonProperties.Add($@"""start"": {Now.AddDays(startOffsetInDays.Value).ToUnixTimeMilliseconds()}");
+            }
+
+            if (endOffsetInDays != null)
+            {
+                seasonProperties.Add($@"""end"": {Now.AddDays(endOffsetInDays.Value).ToUnixTimeMilliseconds()}");
+            }
+
+            string? seasonJson = seasonProperties.Count == 0
                 ? null
                 : $@"{{
   ""data"": {{
-    ""start"": {Now.AddDays(startOffsetInDays.Value).ToUnixTimeMilliseconds()},
-    ""end"": {Now.AddDays(endOffsetInDays!.Value).ToUnixTimeMilliseconds()}
+    {string.Join("," + Environment.NewLine + "    ", seasonProperties)}
   }}
 }}";
             Mock<IApiRequester> apiRequesterMock = CreateApiRequesterMock(seasonJson, hasSeasonFiles);
@@ -208,6 +221,47 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
                     It.IsAny<Exception?>(),
                     It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
                 expectedSeasonPrices ? Times.Never : Times.Once);
+        }
+
+        [Fact]
+        public async Task Fetch_WithFallbackGameModeWithoutPrices_ShouldNotAddFallbackPrices()
+        {
+            // Arrange
+            Mock<IConfigurationWrapper> configurationWrapperMock = new();
+            configurationWrapperMock
+                .SetupGet(m => m.Values)
+                .Returns(TestData.AzureFunctionsConfiguration)
+                .Verifiable();
+
+            Mock<IApiRequester> apiRequesterMock = CreateApiRequesterMock(hasPvpItemsFile: false);
+
+            Mock<ITarkovValuesFetcher> tarkovValuesFetcherMock = new();
+            tarkovValuesFetcherMock
+                .Setup(m => m.Fetch())
+                .Returns(Task.FromResult(Result.Ok()))
+                .Verifiable();
+            tarkovValuesFetcherMock
+                .SetupGet(m => m.FetchedData)
+                .Returns(TestData.TarkovValues)
+                .Verifiable();
+
+            GameModeLocalizedPricesFetcher gameModeLocalizedPricesFetcher = new(
+                new Mock<ILogger<PricesFetcher>>().Object,
+                new Mock<ILogger<BartersFetcher>>().Object,
+                new Mock<ILogger<QuestsFetcher>>().Object,
+                new Mock<ILogger<TradersFetcher>>().Object,
+                apiRequesterMock.Object,
+                configurationWrapperMock.Object,
+                tarkovValuesFetcherMock.Object,
+                CreateTimeProvider());
+
+            // Act
+            Result result = await gameModeLocalizedPricesFetcher.Fetch();
+
+            // Assert
+            result.IsSuccess.Should().BeTrue();
+            gameModeLocalizedPricesFetcher.FetchedData!.Select(fd => fd.GameMode.Name).Should().OnlyContain(n => n == "pve");
+            gameModeLocalizedPricesFetcher.FetchedData!.Should().HaveCount(2);
         }
 
         [Fact]
@@ -452,7 +506,7 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
             }
         ];
 
-        private static Mock<IApiRequester> CreateApiRequesterMock(string? seasonJson = null, bool hasSeasonFiles = false)
+        private static Mock<IApiRequester> CreateApiRequesterMock(string? seasonJson = null, bool hasSeasonFiles = false, bool hasPvpItemsFile = true)
         {
             const string bartersJson = @"{
   ""data"": []
@@ -465,10 +519,14 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
                 { "/pve/tasks", TestData.TasksJson },
                 { "/pve/traders", TestData.TradersJson },
                 { "/regular/barters", bartersJson },
-                { "/regular/items", ItemsJsonPvp },
                 { "/regular/tasks", TestData.TasksJson },
                 { "/regular/traders", TestData.TradersJson }
             };
+
+            if (hasPvpItemsFile)
+            {
+                dataJsonByPath.Add("/regular/items", ItemsJsonPvp);
+            }
             Dictionary<string, string> translationsJsonByPath = new()
             {
                 { "/pve/tasks_en", TestData.TasksTranslationsJson },

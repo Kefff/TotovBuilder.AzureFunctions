@@ -63,6 +63,19 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
             act.Should().Throw<InvalidDataException>().WithMessage("Quest \"unknown-quest\" not found.");
         }
 
+        [Fact]
+        public void GetQuest_WithoutFetchedData_ShouldThrow()
+        {
+            // Arrange
+            QuestsFetcher fetcher = CreateFetcher(ApiRequesterMock.CreateForPricesAndBarters());
+
+            // Act
+            Action act = () => fetcher.GetQuest("5a27b80086f774429a5d7e20");
+
+            // Assert
+            act.Should().Throw<InvalidDataException>().WithMessage("Quest \"5a27b80086f774429a5d7e20\" not found.");
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

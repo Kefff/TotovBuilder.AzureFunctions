@@ -417,8 +417,10 @@ namespace TotovBuilder.AzureFunctions.Fetchers
 
             // Armors do not reference their default preset, so it is determined from the presets.
             // The preset flagged as default takes precedence over a preset whose link designates it as default.
-            if (TryGetReadProperties(presetJson, out JsonElement propertiesJson)
-                && TryDeserializeBoolean(propertiesJson, "default", out bool isDefault)
+            // The properties of the preset have already been checked when identifying it as a preset.
+            JsonElement propertiesJson = presetJson.GetProperty("properties");
+
+            if (TryDeserializeBoolean(propertiesJson, "default", out bool isDefault)
                 && isDefault)
             {
                 baseItem.DefaultPresetId = presetItem.Id;

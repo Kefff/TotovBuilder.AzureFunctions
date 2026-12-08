@@ -209,14 +209,10 @@ namespace TotovBuilder.AzureFunctions.Fetchers
         /// <returns><c>true</c> when the element is null, an empty string, an empty array or an empty object; otherwise <c>false</c>.</returns>
         private static bool IsEmpty(JsonElement jsonElement)
         {
-            return jsonElement.ValueKind switch
-            {
-                JsonValueKind.Array => jsonElement.GetArrayLength() == 0,
-                JsonValueKind.Null or JsonValueKind.Undefined => true,
-                JsonValueKind.Object => !jsonElement.EnumerateObject().Any(),
-                JsonValueKind.String => string.IsNullOrEmpty(jsonElement.GetString()),
-                _ => false
-            };
+            return jsonElement.ValueKind == JsonValueKind.Null
+                || (jsonElement.ValueKind == JsonValueKind.Array && jsonElement.GetArrayLength() == 0)
+                || (jsonElement.ValueKind == JsonValueKind.Object && !jsonElement.EnumerateObject().Any())
+                || (jsonElement.ValueKind == JsonValueKind.String && string.IsNullOrEmpty(jsonElement.GetString()));
         }
     }
 }

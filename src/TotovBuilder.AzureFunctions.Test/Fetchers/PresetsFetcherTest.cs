@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -686,6 +687,84 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
             localizedItemsFetcherMock
                 .Setup(m => m.Fetch())
                 .Returns(Task.FromResult(Result.Fail("Error")))
+                .Verifiable();
+
+            PresetsFetcher fetcher = new(
+                new Mock<ILogger<PresetsFetcher>>().Object,
+                apiRequesterMock.Object,
+                configurationWrapperMock.Object,
+                localizedItemsFetcherMock.Object);
+
+            // Act
+            Result result = await fetcher.Fetch();
+
+            // Assert
+            result.IsSuccess.Should().BeFalse();
+            result.Errors.Single().Message.Should().Be("Presets - No data fetched.");
+
+            localizedItemsFetcherMock.Verify();
+        }
+
+        [Fact]
+        public async Task Fetch_WithoutItemsInItemsFile_ShouldFail()
+        {
+            // Arrange
+            Mock<IConfigurationWrapper> configurationWrapperMock = new();
+            configurationWrapperMock
+                .SetupGet(m => m.Values)
+                .Returns(TestData.AzureFunctionsConfiguration)
+                .Verifiable();
+
+            Mock<IApiRequester> apiRequesterMock = ApiRequesterMock.Create(@"{
+  ""data"": {
+    ""items"": {}
+  }
+}");
+
+            Mock<ILocalizedItemsFetcher> localizedItemsFetcherMock = new();
+            localizedItemsFetcherMock
+                .Setup(m => m.Fetch())
+                .Returns(Task.FromResult(Result.Ok()))
+                .Verifiable();
+
+            PresetsFetcher fetcher = new(
+                new Mock<ILogger<PresetsFetcher>>().Object,
+                apiRequesterMock.Object,
+                configurationWrapperMock.Object,
+                localizedItemsFetcherMock.Object);
+
+            // Act
+            Result result = await fetcher.Fetch();
+
+            // Assert
+            result.IsSuccess.Should().BeFalse();
+            result.Errors.Single().Message.Should().Be("Presets - No data fetched.");
+
+            localizedItemsFetcherMock.Verify();
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task Fetch_WithoutLocalizedItems_ShouldFail(bool hasFetchedData)
+        {
+            // Arrange
+            Mock<IConfigurationWrapper> configurationWrapperMock = new();
+            configurationWrapperMock
+                .SetupGet(m => m.Values)
+                .Returns(TestData.AzureFunctionsConfiguration)
+                .Verifiable();
+
+            Mock<IApiRequester> apiRequesterMock = ApiRequesterMock.Create(TestData.ItemsJson);
+
+            Mock<ILocalizedItemsFetcher> localizedItemsFetcherMock = new();
+            localizedItemsFetcherMock
+                .Setup(m => m.Fetch())
+                .Returns(Task.FromResult(Result.Ok()))
+                .Verifiable();
+            localizedItemsFetcherMock
+                .SetupGet(m => m.FetchedData)
+                .Returns(hasFetchedData ? Array.Empty<LocalizedItems>() : null)
                 .Verifiable();
 
             PresetsFetcher fetcher = new(
