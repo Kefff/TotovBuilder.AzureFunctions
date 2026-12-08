@@ -50,6 +50,19 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
             act.Should().Throw<InvalidDataException>().WithMessage("Trader \"unknown-trader\" not found.");
         }
 
+        [Fact]
+        public void GetMerchantName_WithoutFetchedData_ShouldThrow()
+        {
+            // Arrange
+            TradersFetcher fetcher = CreateFetcher(ApiRequesterMock.CreateForPricesAndBarters());
+
+            // Act
+            Action act = () => fetcher.GetMerchantName("54cb50c76803fa8b248b4571");
+
+            // Assert
+            act.Should().Throw<InvalidDataException>().WithMessage("Trader \"54cb50c76803fa8b248b4571\" not found.");
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]

@@ -557,6 +557,136 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
         }
 
         [Fact]
+        public async Task Fetch_WithUnknownMaterialNonDefaultPresetAndModSlotWithoutName_ShouldReturnItems()
+        {
+            // Arrange
+            Mock<IConfigurationWrapper> configurationWrapperMock = new();
+            configurationWrapperMock
+                .SetupGet(m => m.Values)
+                .Returns(TestData.AzureFunctionsConfiguration)
+                .Verifiable();
+
+            Mock<IApiRequester> apiRequesterMock = ApiRequesterMock.Create(@"{
+  ""data"": {
+    ""items"": {
+      ""test-armor"": {
+        ""categories"": [
+          ""5448e54d4bdc2dcc718b4568""
+        ],
+        ""conflictingItems"": [],
+        ""iconLink"": ""https://assets.tarkov.dev/test-armor-icon.webp"",
+        ""id"": ""test-armor"",
+        ""inspectImageLink"": ""https://assets.tarkov.dev/test-armor-image.webp"",
+        ""link"": ""https://tarkov.dev/item/test-armor"",
+        ""name"": ""Test armor"",
+        ""properties"": {
+          ""propertiesType"": ""ItemPropertiesArmor"",
+          ""class"": 4,
+          ""durability"": 50,
+          ""material"": ""UnknownMaterial""
+        },
+        ""shortName"": ""TA"",
+        ""weight"": 5,
+        ""wikiLink"": ""https://escapefromtarkov.fandom.com/wiki/Test_armor""
+      },
+      ""test-armor-preset"": {
+        ""categories"": [
+          ""5448e54d4bdc2dcc718b4568""
+        ],
+        ""conflictingItems"": [],
+        ""iconLink"": ""https://assets.tarkov.dev/test-armor-preset-icon.webp"",
+        ""id"": ""test-armor-preset"",
+        ""inspectImageLink"": ""https://assets.tarkov.dev/test-armor-preset-image.webp"",
+        ""link"": ""https://tarkov.dev/item/test-armor-preset"",
+        ""name"": ""Test armor preset"",
+        ""properties"": {
+          ""propertiesType"": ""ItemPropertiesPreset"",
+          ""baseItem"": ""test-armor"",
+          ""default"": false
+        },
+        ""shortName"": ""TAP"",
+        ""weight"": 5,
+        ""wikiLink"": ""https://escapefromtarkov.fandom.com/wiki/Test_armor_preset""
+      },
+      ""test-barrel"": {
+        ""categories"": [
+          ""555ef6e44bdc2de9068b457e""
+        ],
+        ""conflictingItems"": [],
+        ""iconLink"": ""https://assets.tarkov.dev/test-barrel-icon.webp"",
+        ""id"": ""test-barrel"",
+        ""inspectImageLink"": ""https://assets.tarkov.dev/test-barrel-image.webp"",
+        ""link"": ""https://tarkov.dev/item/test-barrel"",
+        ""name"": ""Test barrel"",
+        ""properties"": {
+          ""propertiesType"": ""ItemPropertiesBarrel"",
+          ""ergonomics"": -2,
+          ""recoilModifier"": -0.03,
+          ""slots"": [
+            {
+              ""filters"": {
+                ""allowedItems"": []
+              },
+              ""name"": null,
+              ""nameId"": ""mod_muzzle"",
+              ""required"": false
+            }
+          ]
+        },
+        ""shortName"": ""TB"",
+        ""weight"": 0.5,
+        ""wikiLink"": ""https://escapefromtarkov.fandom.com/wiki/Test_barrel""
+      }
+    }
+  }
+}");
+
+            Mock<IItemCategoriesFetcher> itemCategoriesFetcherMock = new();
+            itemCategoriesFetcherMock
+                .Setup(m => m.Fetch())
+                .Returns(Task.FromResult(Result.Ok()))
+                .Verifiable();
+            itemCategoriesFetcherMock
+                .SetupGet(m => m.FetchedData)
+                .Returns(TestData.ItemCategories)
+                .Verifiable();
+
+            Mock<ITarkovValuesFetcher> tarkovValuesFetcherMock = new();
+            tarkovValuesFetcherMock
+                .Setup(m => m.Fetch())
+                .Returns(Task.FromResult(Result.Ok()))
+                .Verifiable();
+            tarkovValuesFetcherMock
+                .SetupGet(m => m.FetchedData)
+                .Returns(TestData.TarkovValues)
+                .Verifiable();
+
+            ItemsFetcher fetcher = new(
+                "en",
+                new Mock<ILogger<ItemsFetcher>>().Object,
+                apiRequesterMock.Object,
+                configurationWrapperMock.Object,
+                itemCategoriesFetcherMock.Object,
+                tarkovValuesFetcherMock.Object);
+
+            // Act
+            Result result = await fetcher.Fetch();
+
+            // Assert
+            result.IsSuccess.Should().BeTrue();
+
+            Armor armor = (Armor)fetcher.FetchedData!.Single(i => i.Id == "test-armor");
+            armor.Material.Should().Be("UnknownMaterial");
+            armor.DefaultPresetId.Should().BeNull();
+
+            Armor armorPreset = (Armor)fetcher.FetchedData!.Single(i => i.Id == "test-armor-preset");
+            armorPreset.Material.Should().Be("UnknownMaterial");
+
+            RangedWeaponMod barrel = (RangedWeaponMod)fetcher.FetchedData!.Single(i => i.Id == "test-barrel");
+            barrel.ModSlots.Single().Caption.Should().BeNull();
+        }
+
+        [Fact]
         public async Task Fetch_WithFailedItemsFetching_ShouldFail()
         {
             // Arrange

@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System.Linq;
+using System.Threading.Tasks;
 using FluentAssertions;
 using FluentResults;
 using Microsoft.Extensions.Logging;
@@ -222,6 +223,43 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
                     }
                 }
             });
+        }
+
+        [Fact]
+        public async Task Fetch_WithBartersNotBeingAnArray_ShouldFail()
+        {
+            // Arrange
+            Mock<IConfigurationWrapper> configurationWrapperMock = new();
+            configurationWrapperMock
+                .SetupGet(m => m.Values)
+                .Returns(TestData.AzureFunctionsConfiguration)
+                .Verifiable();
+
+            Mock<IApiRequester> apiRequesterMock = ApiRequesterMock.CreateForPricesAndBarters(bartersJson: @"{
+  ""data"": {
+    ""invalid"": {}
+  }
+}");
+
+            BartersFetcher fetcher = new(
+                new GameMode()
+                {
+                    ApiQueryValue = "regular",
+                    Name = "pvp"
+                },
+                new Mock<ILogger<BartersFetcher>>().Object,
+                apiRequesterMock.Object,
+                configurationWrapperMock.Object,
+                CreateQuestsFetcher(apiRequesterMock.Object, configurationWrapperMock.Object),
+                CreateTradersFetcher(apiRequesterMock.Object, configurationWrapperMock.Object));
+
+            // Act
+            Result result = await fetcher.Fetch();
+
+            // Assert
+            result.IsSuccess.Should().BeFalse();
+            result.Errors.Single().Message.Should().Be("Barters - No data fetched.");
+            fetcher.FetchedData.Should().BeNull();
         }
 
         private static QuestsFetcher CreateQuestsFetcher(IApiRequester apiRequester, IConfigurationWrapper configurationWrapper)

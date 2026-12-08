@@ -222,6 +222,29 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
         }
 
         [Theory]
+        [InlineData("{ \"data\": [ 1 ] }", JsonValueKind.Array)]
+        [InlineData("{ \"data\": \"value\" }", JsonValueKind.String)]
+        [InlineData("{ \"data\": 42 }", JsonValueKind.Number)]
+        [InlineData("{ \"data\": true }", JsonValueKind.True)]
+        public async Task RequestData_WithNonEmptyData_ShouldRequestData(string responseContent, JsonValueKind expectedValueKind)
+        {
+            // Arrange
+            Mock<IHttpClientWrapper> httpClientWrapperMock = new();
+            httpClientWrapperMock
+                .Setup(m => m.SendAsync(It.IsAny<HttpRequestMessage>()))
+                .Returns(Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(responseContent) }));
+
+            ApiRequester requester = CreateRequester(httpClientWrapperMock.Object, TestData.AzureFunctionsConfiguration);
+
+            // Act
+            Result<JsonElement> result = await requester.RequestData("/regular/items");
+
+            // Assert
+            result.IsSuccess.Should().BeTrue();
+            result.Value.ValueKind.Should().Be(expectedValueKind);
+        }
+
+        [Theory]
         [InlineData("{ \"data\": {} }")]
         [InlineData("{ \"data\": [] }")]
         [InlineData("{ \"data\": \"\" }")]

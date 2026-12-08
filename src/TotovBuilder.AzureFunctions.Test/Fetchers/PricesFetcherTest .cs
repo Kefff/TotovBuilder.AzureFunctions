@@ -438,6 +438,165 @@ namespace TotovBuilder.AzureFunctions.Test.Fetchers
             fetcher.FetchedData.Should().BeEquivalentTo(expected);
         }
 
+        [Theory]
+        [InlineData(@"""fleaMarket"": { ""enabled"": true, ""normalizedName"": ""flea-market"" },", true)]
+        [InlineData(@"""fleaMarket"": { ""enabled"": true },", false)]
+        [InlineData(@"""fleaMarket"": { ""normalizedName"": ""flea-market"" },", false)]
+        [InlineData("", false)]
+        public async Task Fetch_WithMissingOptionalData_ShouldReturnPrices(string fleaMarketJson, bool isFleaMarketPriceExpected)
+        {
+            // Arrange
+            Mock<IConfigurationWrapper> configurationWrapperMock = new();
+            configurationWrapperMock
+                .SetupGet(m => m.Values)
+                .Returns(TestData.AzureFunctionsConfiguration)
+                .Verifiable();
+
+            Mock<IApiRequester> apiRequesterMock = ApiRequesterMock.CreateForPricesAndBarters(@"{
+  ""data"": {
+    " + fleaMarketJson + @"
+    ""items"": {
+      ""item-without-types"": {
+        ""avg24hPrice"": 15000,
+        ""buyFromTrader"": [
+          {
+            ""currency"": ""RUB"",
+            ""price"": 0,
+            ""priceRUB"": 0,
+            ""taskUnlock"": null,
+            ""trader"": ""54cb50c76803fa8b248b4571""
+          },
+          {
+            ""currency"": ""RUB"",
+            ""price"": 10000,
+            ""priceRUB"": 10000,
+            ""taskUnlock"": null,
+            ""trader"": ""54cb50c76803fa8b248b4571""
+          }
+        ],
+        ""id"": ""item-without-types""
+      },
+      ""item-with-non-string-types"": {
+        ""avg24hPrice"": 20000,
+        ""buyFromTrader"": [
+          {
+            ""currency"": ""RUB"",
+            ""minTraderLevel"": 0,
+            ""price"": 12000,
+            ""priceRUB"": 12000,
+            ""taskUnlock"": null,
+            ""trader"": ""54cb50c76803fa8b248b4571""
+          }
+        ],
+        ""id"": ""item-with-non-string-types"",
+        ""minLevelForFlea"": 0,
+        ""types"": [
+          1,
+          ""gun""
+        ]
+      },
+      ""item-without-average-price"": {
+        ""buyFromTrader"": [],
+        ""id"": ""item-without-average-price"",
+        ""types"": []
+      }
+    }
+  }
+}");
+
+            Mock<IBartersFetcher> bartersFetcherMock = new();
+            bartersFetcherMock
+                .Setup(m => m.Fetch())
+                .Returns(Task.FromResult(Result.Ok()))
+                .Verifiable();
+            bartersFetcherMock
+                .SetupGet(m => m.FetchedData)
+                .Returns([])
+                .Verifiable();
+
+            Mock<ITarkovValuesFetcher> tarkovValuesFetcherMock = new();
+            tarkovValuesFetcherMock
+                .Setup(m => m.Fetch())
+                .Returns(Task.FromResult(Result.Ok()))
+                .Verifiable();
+            tarkovValuesFetcherMock
+                .SetupGet(m => m.FetchedData)
+                .Returns(TestData.TarkovValues)
+                .Verifiable();
+
+            PricesFetcher fetcher = new(
+                new GameMode()
+                {
+                    ApiQueryValue = "regular",
+                    Name = "pvp"
+                },
+                "en",
+                new Mock<ILogger<PricesFetcher>>().Object,
+                apiRequesterMock.Object,
+                configurationWrapperMock.Object,
+                bartersFetcherMock.Object,
+                CreateQuestsFetcher(apiRequesterMock.Object, configurationWrapperMock.Object),
+                tarkovValuesFetcherMock.Object,
+                CreateTradersFetcher(apiRequesterMock.Object, configurationWrapperMock.Object));
+
+            // Act
+            Result result = await fetcher.Fetch();
+
+            // Assert
+            List<Price> expected =
+            [
+                new()
+                {
+                    CurrencyName = "RUB",
+                    ItemId = "5449016a4bdc2d6f028b456f",
+                    Merchant = "prapor",
+                    MerchantLevel = 1,
+                    Value = 1,
+                    ValueInMainCurrency = 1
+                },
+                new()
+                {
+                    CurrencyName = "RUB",
+                    ItemId = "item-without-types",
+                    Merchant = "prapor",
+                    Value = 10000,
+                    ValueInMainCurrency = 10000
+                },
+                new()
+                {
+                    CurrencyName = "RUB",
+                    ItemId = "item-with-non-string-types",
+                    Merchant = "prapor",
+                    Value = 12000,
+                    ValueInMainCurrency = 12000
+                }
+            ];
+
+            if (isFleaMarketPriceExpected)
+            {
+                expected.Add(new Price()
+                {
+                    CurrencyName = "RUB",
+                    ItemId = "item-without-types",
+                    Merchant = "flea-market",
+                    Value = 15000,
+                    ValueInMainCurrency = 15000
+                });
+                expected.Add(new Price()
+                {
+                    CurrencyName = "RUB",
+                    ItemId = "item-with-non-string-types",
+                    Merchant = "flea-market",
+                    Value = 20000,
+                    ValueInMainCurrency = 20000
+                });
+            }
+
+            // The trader offer with a price of 0 is ignored
+            result.IsSuccess.Should().BeTrue();
+            fetcher.FetchedData.Should().BeEquivalentTo(expected);
+        }
+
         [Fact]
         public async Task Fetch_WithFailedTarkovValuesFetch_ShouldFail()
         {
